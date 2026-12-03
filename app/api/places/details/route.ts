@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { rateLimit } from '@/lib/rate-limit';
 
 export async function GET(req: NextRequest) {
+  const allowed = await rateLimit(req, 'places_details', 30, 60);
+  if (!allowed) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+
   const placeId = req.nextUrl.searchParams.get('place_id');
   if (!placeId) return NextResponse.json({ error: 'place_id required' }, { status: 400 });
+  // Google place IDs are short opaque tokens; reject anything unreasonable.
+  if (placeId.length > 300 || !/^[A-Za-z0-9_-]+$/.test(placeId)) {
+    return NextResponse.json({ error: 'invalid place_id' }, { status: 400 });
+  }
 
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey) return NextResponse.json({ lat: null, lng: null });
