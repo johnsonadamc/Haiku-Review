@@ -100,7 +100,13 @@ export default function SubmitPanel({ open, onClose, onSubmitted, onError, onVie
     const trimmed = haiku.trim();
     if (!trimmed) { toast('write the haiku first'); return; }
     const raw = haiku.split('\n').filter(l => l.trim());
-    if (raw.length < 2) { toast('needs at least two lines'); return; }
+    if (raw.length < 3) { toast('a haiku needs three lines'); return; }
+    const counts = [0, 1, 2].map(i => countLineSyllables(raw[i]));
+    const badLine = counts.findIndex((c, i) => c !== EXPECTED[i]);
+    if (badLine !== -1) {
+      toast(`line ${badLine + 1} needs ${EXPECTED[badLine]} syllables (has ${counts[badLine]})`);
+      return;
+    }
     if (!placeQuery) { toast('where was this?'); return; }
     setSubmitting(true);
 
@@ -135,8 +141,14 @@ export default function SubmitPanel({ open, onClose, onSubmitted, onError, onVie
 
     try {
       const res = await fetch('/api/haikus', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        // The server rejected it (validation / rate limit). Tell the user and
+        // keep their text — do NOT pretend it posted.
+        toast(data.error || 'could not save — try again');
+        setSubmitting(false);
+        return;
+      }
       resetForm();
       const dbHaiku = data.haiku ? {
         ...data.haiku,

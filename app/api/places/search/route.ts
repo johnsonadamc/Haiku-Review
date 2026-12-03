@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PLACE_SUGGEST } from '@/lib/seed-data';
+import { rateLimit } from '@/lib/rate-limit';
 
 export async function GET(req: NextRequest) {
-  const q = req.nextUrl.searchParams.get('q') || '';
+  const allowed = await rateLimit(req, 'places_search', 30, 60);
+  if (!allowed) return NextResponse.json({ results: [], error: 'rate_limited' }, { status: 429 });
+
+  const q = (req.nextUrl.searchParams.get('q') || '').slice(0, 120);
   if (!q || q.length < 2) return NextResponse.json({ results: [] });
 
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
@@ -38,7 +42,9 @@ export async function GET(req: NextRequest) {
           })),
         });
       }
-    } catch {}
+    } catch (e) {
+      console.error('[api/places/search] Google Places request failed:', e);
+    }
   }
 
   const ql = q.toLowerCase();
